@@ -67,7 +67,7 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     if (Degiskenler.showSplashNotifier.value) {
       return MaterialApp(
-        title: 'Ateşi Aşk',
+        title: 'Âteş-i Aşk',
         debugShowCheckedModeBanner: false,
         home: SplashScreenWidget(
           onComplete: () async {
@@ -85,7 +85,7 @@ class _MyAppState extends State<MyApp> {
     }
 
     return MaterialApp(
-      title: 'Biz İdeal Cennetine',
+      title: 'Âteş-i Aşk',
       debugShowCheckedModeBanner: false,
       home: WillPopScope(
         onWillPop: () async {

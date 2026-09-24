@@ -310,6 +310,7 @@ class MusicApiService {
   // ─────────────────────────────────────────────────────────────────────────────
   Future<Map<String, dynamic>> fetchAtesiAskSub() async {
     try {
+      LogService().info("Ateşi Aşk kombine verileri sunucudan isteniyor: $baseUrl/api/atesiasksub", tag: "API");
       final headers = await _getOptionalHeaders();
       final response = await http.post(
         Uri.parse('$baseUrl/api/atesiasksub'),
@@ -318,14 +319,15 @@ class MusicApiService {
       ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        LogService().info("Ateşi Aşk verileri çekildi", tag: "API");
+        LogService().info("Ateşi Aşk verileri sunucudan başarıyla çekildi (HTTP 200 OK)", tag: "API");
         return jsonDecode(utf8.decode(response.bodyBytes));
       } else {
-        LogService().error("Ateşi Aşk verileri çekilemedi: ${response.statusCode}", tag: "API");
+        LogService().error("Ateşi Aşk verileri sunucudan çekilemedi (HTTP ${response.statusCode})", tag: "API");
         print('fetchAtesiAskSub başarısız: ${response.statusCode}');
         return {};
       }
     } catch (e) {
+      LogService().error("Ateşi Aşk sunucu bağlantı hatası (fetchAtesiAskSub): $e", tag: "API");
       print('Ağ hatası (fetchAtesiAskSub): $e');
       return {};
     }

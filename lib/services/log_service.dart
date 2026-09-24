@@ -16,6 +16,16 @@ class LogEntry {
     this.tag,
   });
 
+  Map<String, dynamic> toJson() {
+    return {
+      'timestamp': timestamp.toIso8601String(),
+      'timeFormatted': DateFormat('HH:mm:ss.SSS').format(timestamp),
+      'level': level.toString().split('.').last.toUpperCase(),
+      if (tag != null) 'tag': tag,
+      'message': message,
+    };
+  }
+
   @override
   String toString() {
     final timeStr = DateFormat('HH:mm:ss.SSS').format(timestamp);

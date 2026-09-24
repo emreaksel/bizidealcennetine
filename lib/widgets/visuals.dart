@@ -216,7 +216,7 @@ class _Base64ImageWidgetState extends State<Base64ImageWidget>
     final HttpService _httpService = HttpService();
     try {
       final responseBytes = await _httpService
-          .fetchBytes("${Degiskenler.kaynakYolu}medya/atesiask/$imageUrl");
+          .fetchBytes("${Degiskenler.medyaYolu}medya/atesiask/$imageUrl");
 
       if (mounted) {
         setState(() {
@@ -230,7 +230,7 @@ class _Base64ImageWidgetState extends State<Base64ImageWidget>
       print('Resim indirme hatası: $e');
       try {
         final responseBytes = await _httpService.fetchBytes(
-            "https://raw.githubusercontent.com/benolanben/atesiask/main/fotograflar/$imageUrl");
+            "https://huggingface.co/datasets/benolanben/posts/raw/main/medya/atesiask/$imageUrl");
         if (mounted) {
           setState(() {
             _oldImageBytes = _imageBytes;
@@ -239,8 +239,21 @@ class _Base64ImageWidgetState extends State<Base64ImageWidget>
           });
           _fadeController.forward(from: 0.0);
         }
-      } catch (e) {
-        print('Resim indirme hatası: $e');
+      } catch (e2) {
+        try {
+          final responseBytes = await _httpService.fetchBytes(
+              "https://raw.githubusercontent.com/benolanben/atesiask/main/fotograflar/$imageUrl");
+          if (mounted) {
+            setState(() {
+              _oldImageBytes = _imageBytes;
+              _imageBytes = responseBytes;
+              _currentImageUrl = imageUrl;
+            });
+            _fadeController.forward(from: 0.0);
+          }
+        } catch (e3) {
+          print('Resim indirme hatası (tüm kaynaklar denendi): $e3');
+        }
       }
     }
   }
@@ -252,8 +265,14 @@ class _Base64ImageWidgetState extends State<Base64ImageWidget>
       builder: (context, imageUrl, child) {
         final theme = Degiskenler.currentThemeNotifier.value;
 
-        if (_currentImageUrl != imageUrl &&
-            (imageUrl.contains(".jpg") || imageUrl.contains(".png"))) {
+        final lower = imageUrl.toLowerCase();
+        final isImage = lower.endsWith('.jpg') ||
+            lower.endsWith('.jpeg') ||
+            lower.endsWith('.png') ||
+            lower.endsWith('.jfif') ||
+            lower.endsWith('.webp');
+
+        if (_currentImageUrl != imageUrl && isImage) {
           _downloadImage(imageUrl);
         }
 

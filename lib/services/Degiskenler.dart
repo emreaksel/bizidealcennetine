@@ -12,11 +12,15 @@ class ConfettiTriggerData {
 class Degiskenler {
   static final Degiskenler _instance = Degiskenler._internal();
   int versionMenba = 0;
-  static var showLogs = false;
+  static final ValueNotifier<bool> showLogsNotifier = ValueNotifier<bool>(false);
+  static bool get showLogs => showLogsNotifier.value;
+  static set showLogs(bool value) => showLogsNotifier.value = value;
 
   static var hazirlaniyor = false;
   static var kaynakYolu =
-      "https://raw.githubusercontent.com/benolanben/atesiask/main/";
+      "https://huggingface.co/datasets/benolanben/atesiask/raw/main/";
+  static var medyaYolu =
+      "https://huggingface.co/datasets/benolanben/posts/resolve/main/";
   static var WEBSITE_URL = "https://benolanben.com";
   static var parcaIndex = -1;
   static var hediyeninIndex = -1;

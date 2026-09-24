@@ -47,7 +47,7 @@ class _DinlemeListesiWidgetState extends State<DinlemeListesiWidget>
 
     // Listeyi yükle (arka planda devam eder, await etmiyoruz ki UI hemen dönsün)
     fetchData_jsonDinlemeListesi(
-      "${Degiskenler.kaynakYolu}kaynak/${item["link"]}.json",
+      "${Degiskenler.kaynakYolu}${item["link"]}.json",
       item["link"],
     ).then((_) {
       if (mounted) {

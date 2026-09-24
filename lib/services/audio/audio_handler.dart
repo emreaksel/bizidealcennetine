@@ -228,7 +228,7 @@ class GenericAudioHandler extends BaseAudioHandler
       title: song['parca_adi'] ?? "Bilinmeyen Parça",
       artist: song['seslendiren'] ?? "Ben Olan Ben",
       artUri: Uri.parse(
-          "${Degiskenler.kaynakYolu}medya/atesiask/${Degiskenler.currentImageNotifier.value.isNotEmpty ? Degiskenler.currentImageNotifier.value : '0001_kus.jpg'}"),
+          "${Degiskenler.medyaYolu}medya/atesiask/${Degiskenler.currentImageNotifier.value.isNotEmpty ? Degiskenler.currentImageNotifier.value : '0001_kus.jpg'}"),
       extras: {'url': song['url']},
     );
 
@@ -298,7 +298,7 @@ class GenericAudioHandler extends BaseAudioHandler
       title: song['parca_adi'] ?? "Bilinmeyen Parça",
       artist: song['seslendiren'] ?? "Ben Olan Ben",
       artUri: Uri.parse(
-          "${Degiskenler.kaynakYolu}medya/atesiask/${Degiskenler.currentImageNotifier.value.isNotEmpty ? Degiskenler.currentImageNotifier.value : '0001_kus.jpg'}"),
+          "${Degiskenler.medyaYolu}medya/atesiask/${Degiskenler.currentImageNotifier.value.isNotEmpty ? Degiskenler.currentImageNotifier.value : '0001_kus.jpg'}"),
       extras: {'url': song['url']},
     );
 

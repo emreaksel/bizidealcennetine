@@ -1,6 +1,7 @@
 import 'package:bizidealcennetine/services/MusicApiService.dart';
 import 'package:bizidealcennetine/services/log_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/Degiskenler.dart';
 import '../yaveran/app_theme.dart';
 import '../services/audio/audio_service.dart';
@@ -9,6 +10,91 @@ import '../screens/log_view_screen.dart';
 
 class SettingsMenu extends StatelessWidget {
   final MusicApiService _apiService = MusicApiService();
+  static int _easterEggTapCount = 0;
+  static DateTime? _lastEasterEggTapTime;
+
+  void _handleEasterEggTap(BuildContext context, AppTheme theme) {
+    final now = DateTime.now();
+    if (_lastEasterEggTapTime == null ||
+        now.difference(_lastEasterEggTapTime!) > const Duration(seconds: 3)) {
+      _easterEggTapCount = 1;
+    } else {
+      _easterEggTapCount++;
+    }
+    _lastEasterEggTapTime = now;
+
+    if (_easterEggTapCount >= 7) {
+      _easterEggTapCount = 0;
+      if (!Degiskenler.showLogs) {
+        Degiskenler.showLogs = true;
+        HapticFeedback.heavyImpact();
+        LogService().info("Geliştirici modu açıldı (showLogs=true)", tag: "UI");
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Geliştirici Modu: Sistem logları aktif edildi',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            backgroundColor: theme.accentColor,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+            action: SnackBarAction(
+              label: 'Görüntüle',
+              textColor: Colors.white,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const LogViewScreen()),
+                );
+              },
+            ),
+          ),
+        );
+      } else {
+        HapticFeedback.lightImpact();
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Sistem logları zaten aktif',
+              style: TextStyle(color: Colors.white),
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor: theme.accentColor.withOpacity(0.8),
+            behavior: SnackBarBehavior.floating,
+            action: SnackBarAction(
+              label: 'Görüntüle',
+              textColor: Colors.white,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const LogViewScreen()),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    } else if (_easterEggTapCount >= 4 && !Degiskenler.showLogs) {
+      HapticFeedback.selectionClick();
+      final remaining = 7 - _easterEggTapCount;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Geliştirici moduna $remaining adım kaldı...',
+            style: const TextStyle(color: Colors.white),
+          ),
+          duration: const Duration(milliseconds: 600),
+          backgroundColor: theme.cardColor.withOpacity(0.9),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      HapticFeedback.selectionClick();
+    }
+  }
 
   void _showLogoutDialog(BuildContext context, AppTheme theme) {
     showDialog(
@@ -486,6 +572,8 @@ class SettingsMenu extends StatelessWidget {
   }
 
   void _showSettingsPanel(BuildContext context, AppTheme initialTheme) {
+    _easterEggTapCount = 0;
+    _lastEasterEggTapTime = null;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -736,29 +824,37 @@ class SettingsMenu extends StatelessWidget {
                   ),
                 ),
                 // System Logs Section
-                if (Degiskenler.showLogs) ...[
-                  const SizedBox(height: 24),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => const LogViewScreen()),
-                      );
-                      LogService()
-                          .info("Sistem logları görüntülendi", tag: "UI");
-                    },
-                    child: _buildSettingSection(
-                      theme,
-                      "Sistem Logları",
-                      Icons.terminal_rounded,
-                      null,
-                      trailing: Icon(Icons.arrow_forward_ios_rounded,
-                          color: theme.accentColor, size: 16),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                ValueListenableBuilder<bool>(
+                  valueListenable: Degiskenler.showLogsNotifier,
+                  builder: (context, showLogs, _) {
+                    if (!showLogs) return const SizedBox.shrink();
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 24),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (context) => const LogViewScreen()),
+                            );
+                            LogService()
+                                .info("Sistem logları görüntülendi", tag: "UI");
+                          },
+                          child: _buildSettingSection(
+                            theme,
+                            "Sistem Logları",
+                            Icons.terminal_rounded,
+                            null,
+                            trailing: Icon(Icons.arrow_forward_ios_rounded,
+                                color: theme.accentColor, size: 16),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
                 const SizedBox(height: 24),
                 // Theme Section
                 _buildSettingSection(
@@ -942,10 +1038,55 @@ class SettingsMenu extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 48),
-                Text(
-                  "Âteş-i Aşk",
-                  style: TextStyle(
-                      color: theme.subTextColor.withOpacity(0.5), fontSize: 12),
+                ValueListenableBuilder<bool>(
+                  valueListenable: Degiskenler.showLogsNotifier,
+                  builder: (context, showLogs, _) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _handleEasterEggTap(context, theme),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10.0, horizontal: 20.0),
+                            child: Text(
+                              "Âteş-i Aşk",
+                              style: TextStyle(
+                                  color: theme.subTextColor.withOpacity(0.5),
+                                  fontSize: 12),
+                            ),
+                          ),
+                        ),
+                        if (showLogs) ...[
+                          const SizedBox(height: 4),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: theme.accentColor,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                            ),
+                            icon: const Icon(Icons.terminal_rounded, size: 16),
+                            label: const Text(
+                              "Logları Görüntüle",
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (context) =>
+                                        const LogViewScreen()),
+                              );
+                              LogService().info("Sistem logları görüntülendi",
+                                  tag: "UI");
+                            },
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
               ],
