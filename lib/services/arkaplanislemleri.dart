@@ -411,8 +411,9 @@ void handleLink(String? link) {
       var parts = hediye.split('&');
 
       if (parts.length >= 2) {
-        var linkPart = parts[0];
-        var idPart = parts[1];
+        var linkPart = parts[0].trim();
+        // Bug 2 Düzeltmesi: Takip ve query parametrelerini (?utm_source, ?fbclid, # vs.) temizle
+        var idPart = parts[1].split(RegExp(r'[?/#]'))[0].trim();
         LogService().info(
             "Hediye detayları: linkPart=$linkPart, idPart=$idPart",
             tag: "Link");

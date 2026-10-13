@@ -221,6 +221,7 @@ class GenericAudioHandler extends BaseAudioHandler
     AppAudioService.playlistLoadingNotifier.value = true;
     final siraNo = int.tryParse(song['sira_no']?.toString() ?? '') ?? -1;
     Degiskenler.parcaIndex = siraNo;
+    Degiskenler.aktifHediyePaylasimLinki = null;
 
     final mItem = MediaItem(
       id: song['sira_no'].toString(),
@@ -277,7 +278,23 @@ class GenericAudioHandler extends BaseAudioHandler
     if (response != null && response.containsKey('isaretler')) {
       final item = Map<String, dynamic>.from(response['isaretler'] as Map)
         ..['_isGift'] = true;
+
+      // Bug 3 Düzeltmesi: hyperlink formatını Degiskenler.formatHyperlink ile normalize et
+      final formattedHyperlink =
+          Degiskenler.formatHyperlink(item['hyperlink']);
+      if (formattedHyperlink.isNotEmpty) {
+        Degiskenler.aktifHediyePaylasimLinki = formattedHyperlink;
+      } else {
+        Degiskenler.aktifHediyePaylasimLinki =
+            'https://benolanben.com/dinle/$link&$id';
+      }
+
       await _playTrackInternal(item);
+    } else {
+      // Bug 1 Düzeltmesi: API yanıt vermezse veya parça bulunamazsa sızıntıyı önlemek için sıfırla
+      Degiskenler.aktifHediyePaylasimLinki = null;
+      LogService().error("Hediye parça API'den alınamadı: link=$link, id=$id",
+          tag: "Audio");
     }
   }
 
@@ -291,6 +308,11 @@ class GenericAudioHandler extends BaseAudioHandler
     AppAudioService.playlistLoadingNotifier.value = true;
     final siraNo = int.tryParse(song['sira_no']?.toString() ?? '') ?? -1;
     Degiskenler.parcaIndex = siraNo;
+
+    // Hediye parça haricinde bir parçaya geçildiğinde aynalama linkini sıfırla
+    if (song['_isGift'] != true) {
+      Degiskenler.aktifHediyePaylasimLinki = null;
+    }
 
     final mItem = MediaItem(
       id: song['sira_no'].toString(),

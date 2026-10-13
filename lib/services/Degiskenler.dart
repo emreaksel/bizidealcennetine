@@ -30,6 +30,21 @@ class Degiskenler {
   static var listeYuklendi = false;
   static String? bekleyenHediyeLink;
   static String? bekleyenHediyeId;
+  static String? aktifHediyePaylasimLinki;
+
+  /// Hyperlink alanını normalize eder: 'http', '/' veya slug formatlarını temiz ve geçerli bir URL'ye dönüştürür.
+  static String formatHyperlink(dynamic rawHyperlink) {
+    if (rawHyperlink == null) return '';
+    final trimmed = rawHyperlink.toString().trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/')) {
+      return '$WEBSITE_URL$trimmed';
+    }
+    return '$WEBSITE_URL/$trimmed';
+  }
 
   static var currentEpigramNotifier = ValueNotifier<String>('...');
   static var currentImageNotifier = ValueNotifier<String>('');

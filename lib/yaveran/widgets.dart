@@ -490,24 +490,32 @@ class _ShareButtonState extends State<ShareButton> {
                   ),
                 ),
                 onPressed: () {
-                  if (Degiskenler.parcaIndex == -1) return;
+                  if (Degiskenler.parcaIndex == -1 &&
+                      Degiskenler.aktifHediyePaylasimLinki == null) {
+                    return;
+                  }
 
-                  String shareLink =
+                  // Ham Linki Aynalama: Eğer harici link ile gelen hediye parça çalıyorsa doğrudan o linki kullan
+                  String shareLink = Degiskenler.aktifHediyePaylasimLinki ??
                       'https://benolanben.com/dinle/${Degiskenler.liste_link}&${Degiskenler.parcaIndex}';
-                  try {
-                    for (var item in Degiskenler.songListNotifier.value) {
-                      if (item['sira_no']?.toString() ==
-                          Degiskenler.parcaIndex.toString()) {
-                        if (item['hyperlink'] != null &&
-                            item['hyperlink'].toString().isNotEmpty) {
-                          shareLink =
-                              'https://benolanben.com/${item['hyperlink']}';
+
+                  // Normal parça çalıyorsa ve özel bir hyperlink tanımlıysa onu al
+                  if (Degiskenler.aktifHediyePaylasimLinki == null) {
+                    try {
+                      for (var item in Degiskenler.songListNotifier.value) {
+                        if (item['sira_no']?.toString() ==
+                            Degiskenler.parcaIndex.toString()) {
+                          final formattedHyperlink =
+                              Degiskenler.formatHyperlink(item['hyperlink']);
+                          if (formattedHyperlink.isNotEmpty) {
+                            shareLink = formattedHyperlink;
+                          }
+                          break;
                         }
-                        break;
                       }
+                    } catch (e) {
+                      print("Share error: $e");
                     }
-                  } catch (e) {
-                    print("Share error: $e");
                   }
 
                   // iOS/iPad: GlobalKey üzerinden RenderBox alıyoruz.
