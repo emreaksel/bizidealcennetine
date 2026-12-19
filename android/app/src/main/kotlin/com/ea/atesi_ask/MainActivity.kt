@@ -13,6 +13,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WakeAlarm(applicationContext).bind(this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atesi_ask/wake"))
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -28,7 +30,8 @@ class MainActivity : AudioServiceActivity() {
                         // 2. HAMLE: Servis durdurulduktan sonra kalan bildirim kalıntılarını temizler
                         val notificationManager =
                             getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        notificationManager.cancelAll()
+                        notificationManager.activeNotifications.filter { it.id != 771 }
+                            .forEach { notificationManager.cancel(it.tag, it.id) }
                         
                         result.success(null)
                     } catch (e: Exception) {

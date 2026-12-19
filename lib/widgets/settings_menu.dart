@@ -7,6 +7,7 @@ import '../yaveran/app_theme.dart';
 import '../services/audio/audio_service.dart';
 import 'sync_dialog.dart';
 import '../screens/log_view_screen.dart';
+import '../screens/wake_screen.dart';
 
 class SettingsMenu extends StatelessWidget {
   final MusicApiService _apiService = MusicApiService();
@@ -682,6 +683,18 @@ class SettingsMenu extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 24),
+                InkWell(
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const WakeScreen())),
+                  child: _buildSettingSection(
+                    theme,
+                    "Uyandırma Hizmeti",
+                    Icons.alarm,
+                    null,
+                    trailing: Icon(Icons.chevron_right, color: theme.subTextColor),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 // Sleep Timer Section
                 ValueListenableBuilder<int>(
                   valueListenable: Degiskenler.sleepTimerRemainingNotifier,
@@ -985,6 +998,7 @@ class SettingsMenu extends StatelessWidget {
                             onTap: () {
                               Degiskenler.currentThemeNotifier.value = t;
                               Degiskenler.saveTheme(t);
+                              WakeScreen.syncTheme(t);
                             },
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 250),
