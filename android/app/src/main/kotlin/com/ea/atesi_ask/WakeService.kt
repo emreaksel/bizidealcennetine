@@ -4,9 +4,12 @@ import android.app.*
 import android.content.Intent
 import android.media.*
 import android.os.*
+import java.io.File
 
 class WakeService : Service() {
     companion object {
+        // Main thread only, registered while the app is in the foreground.
+        var onAlarmStarted: (() -> Unit)? = null
         var ringing = false
             private set
         var checking = false
@@ -15,7 +18,6 @@ class WakeService : Service() {
         const val SCREEN_WAIT_MS = 20_000L
         var checkEndsAt = 0L
             private set
-        private const val STREAM_WAIT_MS = 2500L
     }
     private val startupLock by lazy {
         getSystemService(PowerManager::class.java)
@@ -28,7 +30,6 @@ class WakeService : Service() {
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes).build()
     private var backup: MediaPlayer? = null
-    private var online: MediaPlayer? = null
     private var tone: MediaPlayer? = null
     private val gain get() = alarm.volume / 100f
     private val endCheck = Runnable {
@@ -45,11 +46,9 @@ class WakeService : Service() {
     }
 
     override fun onBind(intent: Intent?) = null
-    private fun action(label: String, command: String): Notification.Action {
-        val pending = PendingIntent.getService(this, 0, Intent(this, WakeService::class.java)
+    private fun action(command: String): PendingIntent =
+        PendingIntent.getService(this, 0, Intent(this, WakeService::class.java)
             .setAction(command), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Action.Builder(null as android.graphics.drawable.Icon?, label, pending).build()
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "controlsVisible") {
@@ -71,7 +70,12 @@ class WakeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (ringing && (!checking || probe)) return START_NOT_STICKY
+        if (ringing && (!checking || probe)) {
+            WakeHandoff.release()
+            return START_NOT_STICKY
+        }
+        startupLock.acquire(6000L)
+        WakeHandoff.release()
         WakePreview.stop()
         if (checking) {
             handler.removeCallbacks(endCheck)
@@ -97,8 +101,17 @@ class WakeService : Service() {
             .setFullScreenIntent(controls, true)
             .apply {
                 if (!probe) {
-                    addAction(action("Eyvallah", "stop"))
-                    addAction(action("5 dk ertele", "snooze"))
+                    // MIUI can render white action labels on pale system buttons.
+                    val buttons = android.widget.RemoteViews(packageName, R.layout.wake_notification)
+                    buttons.setOnClickPendingIntent(R.id.wake_stop, action("stop"))
+                    buttons.setOnClickPendingIntent(R.id.wake_snooze, action("snooze"))
+                    setStyle(Notification.DecoratedCustomViewStyle())
+                    // Reserve the collapsed notification's 48 dp for the two actions.
+                    val compact = android.widget.RemoteViews(buttons)
+                    compact.setViewVisibility(R.id.wake_title, android.view.View.GONE)
+                    setCustomContentView(compact)
+                    setCustomBigContentView(buttons)
+                    setCustomHeadsUpContentView(buttons)
                 }
             }.build()
         ringing = true
@@ -113,10 +126,14 @@ class WakeService : Service() {
             }
             return START_NOT_STICKY
         }
-        // Keep the CPU awake until a player takes over, even on a locked device.
-        startupLock.acquire(6000L)
-        val url = alarm.randomUrl()
-        if (url == null) playLocal() else playRemote(url)
+        val kind = intent?.getStringExtra("kind")
+        val at = intent?.getLongExtra("at", 0L) ?: 0L
+        val ready = if (kind != null && kind in WakePlan.kinds && at > 0) {
+            trace("trigger $kind delayMs=${System.currentTimeMillis() - at}")
+            WakePreparation(this).file(WakePlan(kind, at)).takeIf { it.isFile }
+        } else null
+        playLocal(ready)
+        onAlarmStarted?.invoke()
         handler.postDelayed({ stopSelf() }, 30 * 60 * 1000L)
         return START_NOT_STICKY
     }
@@ -139,7 +156,7 @@ class WakeService : Service() {
         setVolume(gain, gain)
     }
 
-    private fun playLocal() {
+    private fun playLocal(prepared: File? = null) {
         if (backup != null || tone != null) return
         val local = player()
         backup = local
@@ -147,64 +164,24 @@ class WakeService : Service() {
             if (backup !== local) return
             backup = null
             local.release()
-            emergency()
+            if (prepared != null) playLocal() else emergency()
         }
         try {
             local.setOnErrorListener { _, _, _ -> fail(); true }
             local.setOnPreparedListener {
                 if (backup === local) {
                     local.start()
-                    trace("backup started")
+                    trace(if (prepared == null) "backup started" else "prepared track started")
                 }
             }
-            local.setDataSource(alarm.file.path)
+            // MediaPlayer duplicates the descriptor, so no temporary copy has to
+            // remain on disk during playback or after a process restart.
+            val source = prepared ?: alarm.file
+            source.inputStream().use { local.setDataSource(it.fd) }
             local.prepareAsync()
             handler.postDelayed({ if (backup === local && !local.isPlaying) fail() }, 1500)
         } catch (e: Exception) { fail() }
-    }
-
-    private fun playRemote(url: String) {
-        val remote = player()
-        online = remote
-        fun fail() {
-            if (online !== remote) return
-            online = null
-            trace("stream unavailable")
-            runCatching { remote.setVolume(0f, 0f) }
-            playLocal()
-            Thread { remote.release() }.start()
-        }
-        var started = false
-        var position = 0
-        val watch = object : Runnable {
-            override fun run() {
-                if (online !== remote) return
-                val current = remote.currentPosition
-                if (current == position && started) { fail(); return }
-                if (current > 0 && !started) {
-                    started = true
-                    remote.setVolume(gain, gain)
-                    trace("stream playing at ${current}ms")
-                }
-                position = current
-                handler.postDelayed(this, if (started) 1500 else 100)
-            }
-        }
-        try {
-            remote.setVolume(0f, 0f)
-            remote.setOnErrorListener { _, _, _ -> fail(); true }
-            remote.setOnPreparedListener {
-                if (online === remote) {
-                    remote.start()
-                    handler.postDelayed(watch, 100)
-                }
-            }
-            remote.setDataSource(url)
-            remote.prepareAsync()
-            // Once the local track starts, late network callbacks must stay silent.
-            handler.postDelayed({ if (!started) fail() }, STREAM_WAIT_MS)
-            remote.setOnCompletionListener { fail() }
-        } catch (e: Exception) { fail() }
+        finally { prepared?.delete() }
     }
 
     override fun onDestroy() {
@@ -214,10 +191,6 @@ class WakeService : Service() {
         checkEndsAt = 0L
         if (startupLock.isHeld) startupLock.release()
         handler.removeCallbacksAndMessages(null)
-        val remote = online
-        online = null
-        remote?.setVolume(0f, 0f)
-        if (remote != null) Thread { remote.release() }.start()
         backup?.release()
         backup = null
         tone?.release()

@@ -16,6 +16,7 @@ class WakeAlarm(private val app: Context) {
     private val device = app.createDeviceProtectedStorageContext()
     private val prefs = device.getSharedPreferences("wake", Context.MODE_PRIVATE)
     private val manager = app.getSystemService(AlarmManager::class.java)
+    private val preparation by lazy { WakePreparation(app) }
     private val notifications = app.getSystemService(NotificationManager::class.java)
     private val audio = app.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
@@ -106,11 +107,18 @@ class WakeAlarm(private val app: Context) {
         audio.getStreamVolume(AudioManager.STREAM_ALARM) > 0
 
     private fun cancelExtra() {
-        for (kind in listOf("test", "snooze")) manager.cancel(operation(kind))
+        for (kind in listOf("test", "snooze")) {
+            manager.cancel(operation(kind))
+            preparation.cancel(kind)
+        }
         prefs.edit().remove("test").remove("snooze").commit()
     }
 
     fun receive(kind: String) {
+        if (kind.startsWith("prepare.")) {
+            preparation.enqueue(kind.removePrefix("prepare."))
+            return
+        }
         if (kind == "verify") {
             val at = prefs.getLong(kind, 0)
             prefs.edit().remove(kind).commit()
@@ -125,11 +133,13 @@ class WakeAlarm(private val app: Context) {
             return
         }
         if (id == null) return
-        if (kind in listOf("wake", "test", "snooze")) {
-            if (prefs.getLong(kind, 0) == 0L) return
+        if (kind in WakePlan.kinds) {
+            val at = prefs.getLong(kind, 0)
+            if (at == 0L || at > System.currentTimeMillis() + 1000L) return
             prefs.edit().remove(kind).commit()
             if (kind == "test" && (!verified() || !canTest())) return
-            app.startForegroundService(Intent(app, WakeService::class.java).setAction("ring"))
+            app.startForegroundService(Intent(app, WakeService::class.java).setAction("ring")
+                .putExtra("kind", kind).putExtra("at", at))
             if (kind != "wake") return
         }
         if (!manager.canScheduleExactAlarms()) return
@@ -140,10 +150,14 @@ class WakeAlarm(private val app: Context) {
             val at = next(prefs.getInt("hour", 0), prefs.getInt("minute", 0), weekdays)
             schedule("wake", at)
             prefs.edit().putLong("wake", at).commit()
+            preparation.plan("wake", at)
         }
         for (key in listOf("snooze", "test")) {
             val at = prefs.getLong(key, 0)
-            if (at > now) schedule(key, at)
+            if (at > now) {
+                schedule(key, at)
+                preparation.plan(key, at)
+            }
         }
     }
 
@@ -152,6 +166,7 @@ class WakeAlarm(private val app: Context) {
         val at = System.currentTimeMillis() + seconds * 1000L
         schedule(kind, at)
         prefs.edit().putLong(kind, at).commit()
+        preparation.plan(kind, at, replace = true)
     }
 
     fun bind(activity: Activity, channel: MethodChannel) {
@@ -160,7 +175,10 @@ class WakeAlarm(private val app: Context) {
             val now = System.currentTimeMillis()
             for (key in listOf("wake", "snooze", "test")) {
                 val time = prefs.getLong(key, 0)
-                if (time > now) runCatching { schedule(key, time) }
+                if (time > now) runCatching {
+                    schedule(key, time)
+                    preparation.plan(key, time)
+                }
             }
             if (prefs.getLong("wake", 0) <= now && days().isNotEmpty()) {
                 runCatching { receive("restore") }
@@ -215,6 +233,7 @@ class WakeAlarm(private val app: Context) {
                             "xiaomi" to xiaomi,
                             "highPriority" to (notifications.getNotificationChannel("wake").importance >=
                                 NotificationManager.IMPORTANCE_HIGH),
+                            "testAt" to prefs.getLong("test", 0L),
                             "ringing" to WakeService.ringing))
                     }
                     "permission" -> {
@@ -277,6 +296,7 @@ class WakeAlarm(private val app: Context) {
                     "cancel" -> {
                         manager.cancel(operation("verify"))
                         manager.cancel(operation("wake"))
+                        preparation.cancel("wake")
                         cancelExtra()
                         app.stopService(Intent(app, WakeService::class.java))
                         file.delete()
@@ -332,6 +352,7 @@ class WakeAlarm(private val app: Context) {
                                             .putInt("hour", hour).putInt("minute", minute)
                                             .putInt("volume", call.argument<Int>("volume")!!)
                                             .putStringSet("days", days.map { it.toString() }.toSet()).commit()
+                                        preparation.plan("wake", time, replace = true)
                                         if (old != target) old.delete()
                                         reply.success(null)
                                     } catch (e: Exception) {
@@ -354,6 +375,27 @@ class WakeAlarm(private val app: Context) {
 
 class WakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) WakeAlarm(context).receive(intent.action ?: return)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val kind = intent.action ?: return
+        if (kind in WakePlan.kinds || kind == "verify") {
+            // AlarmManager releases its CPU lock as soon as onReceive returns.
+            WakeHandoff.acquire(context)
+        }
+        WakeAlarm(context).receive(kind)
+    }
+}
+
+internal object WakeHandoff {
+    private var lock: PowerManager.WakeLock? = null
+
+    fun acquire(context: Context) {
+        val cpu = lock ?: context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atesi_ask:alarm_handoff")
+            .apply { setReferenceCounted(false) }.also { lock = it }
+        cpu.acquire(15_000L)
+    }
+
+    fun release() {
+        lock?.let { if (it.isHeld) it.release() }
     }
 }

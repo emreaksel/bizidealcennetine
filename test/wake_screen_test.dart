@@ -215,6 +215,16 @@ void main() {
     expect(find.text('Kilit ekranını dene'), findsOneWidget);
     await tap(tester, '30 saniye sonra çaldır');
     expect(calls.single.method, 'test');
+    expect(find.text('Şimdi ekranı kilitleyin'), findsOneWidget);
+    expect(find.text('Denemeye 30 saniye kaldı'), findsOneWidget);
+    expect(find.textContaining('güç düğmesine'), findsOneWidget);
+    expect(find.textContaining('kilidi açmadan Eyvallah'), findsOneWidget);
+    expect(find.text('30 saniye sonra çaldır'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Denemeye 25 saniye kaldı'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    expect(find.text('30 saniye sonra çaldır'), findsOneWidget);
   });
   for (final finish in ['leave', 'timeout', 'stop']) {
     testWidgets('Ön dinleme ses ayarını izler ve durur $finish',

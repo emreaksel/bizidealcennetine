@@ -1,0 +1,36 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <TextView
+        android:id="@+id/wake_title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp" android:maxLines="1" android:ellipsize="end"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:text="Uyandırma Hizmeti" />
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/wake_stop"
+            android:maxLines="1" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="16sp"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginEnd="4dp"
+            android:minHeight="48dp" android:padding="4dp"
+            android:background="@drawable/wake_stop" android:backgroundTint="@null"
+            android:textColor="#FFFFFF" android:textSize="16sp"
+            android:textStyle="bold" android:textAllCaps="false"
+            android:text="Eyvallah" />
+        <Button
+            android:id="@+id/wake_snooze"
+            android:maxLines="1" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="16sp"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="4dp"
+            android:minHeight="48dp" android:padding="4dp"
+            android:background="@drawable/wake_snooze" android:backgroundTint="@null"
+            android:textColor="#FFFFFF" android:textSize="16sp"
+            android:textStyle="bold" android:textAllCaps="false"
+            android:text="5 dk ertele" />
+    </LinearLayout>
+</LinearLayout>

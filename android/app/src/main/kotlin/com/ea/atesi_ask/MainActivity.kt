@@ -11,6 +11,25 @@ class MainActivity : AudioServiceActivity() {
 
     private val CHANNEL = "com.ea.atesi_ask/audio_control"
 
+    // The alarm lives in its own task. Home can hide it while audio continues.
+    private val showAlarm = {
+        if (WakeService.ringing && !isFinishing && !isDestroyed) {
+            startActivity(Intent(this, WakeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        WakeService.onAlarmStarted = showAlarm
+        showAlarm()
+    }
+
+    override fun onPause() {
+        if (WakeService.onAlarmStarted === showAlarm) WakeService.onAlarmStarted = null
+        super.onPause()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         WakeAlarm(applicationContext).bind(this,

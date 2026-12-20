@@ -96,6 +96,29 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
   double volume = 85;
   Timer? timer;
   Timer? previewTimer;
+  Timer? testTimer;
+  int testSeconds = 0;
+  int? testAt;
+
+  void updateTestCountdown(int target) {
+    if (target == testAt) return;
+    testTimer?.cancel();
+    testAt = target;
+    final left = target - DateTime.now().millisecondsSinceEpoch;
+    testSeconds = (left / 1000).ceil().clamp(0, 30);
+    if (testSeconds == 0) return;
+    final initial = testSeconds;
+    testTimer = Timer.periodic(const Duration(seconds: 1), (tick) {
+      setState(() {
+        testSeconds = (initial - tick.tick).clamp(0, initial);
+      });
+      if (testSeconds == 0) {
+        tick.cancel();
+        unawaited(refresh());
+      }
+    });
+  }
+
   bool preparing = false, playing = false;
   int previewId = 0;
   String? previewError;
@@ -187,6 +210,7 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
   void dispose() {
     stopPreview();
     timer?.cancel();
+    testTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -204,6 +228,7 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
       final data = await channel.invokeMapMethod<String, dynamic>('status');
       if (!mounted) return;
       status = data;
+      if (data?['testAt'] is int) updateTestCountdown(data!['testAt'] as int);
       if (data?['ringing'] == true) stopPreview();
       if (data != null && (reset || loading)) {
         title = data['ready'] == true ? data['title'] : null;
@@ -317,16 +342,17 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
         };
       }
       await channel.invokeMethod<void>(settings ? 'permission' : name, args);
+      if (name == 'test' && mounted) {
+        updateTestCountdown(DateTime.now().millisecondsSinceEpoch + 30000);
+      }
       if (name == 'verify') attempted = true;
       if (name == 'save' || name == 'cancel') attempted = false;
       await refresh(reset: name == 'save' || name == 'cancel');
       if (!mounted) return;
       if (name == 'save' || name == 'cancel') go(_Page.home);
-      if (name == 'test' || name == 'save' && status?['active'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(name == 'test'
-                ? 'Ekranı kilitleyin. Deneme 30 saniye sonra çalacak.'
-                : 'Alarm kuruldu.')));
+      if (name == 'save' && status?['active'] == true) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Alarm kuruldu.')));
       }
     } on PlatformException catch (e) {
       if (e.code == 'permission') await refresh();
@@ -707,6 +733,27 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
   }
 
   List<Widget> tests() {
+    if (testSeconds > 0) {
+      return [
+        panel(Icons.lock_outline, 'Şimdi ekranı kilitleyin', [
+          const SizedBox(height: 18),
+          Text('Denemeye $testSeconds saniye kaldı',
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+          instruction('Telefonun yanındaki güç düğmesine bir kez basın.',
+              step: 1),
+          instruction('Ekran karardığında müziğin başlamasını bekleyin.',
+              step: 2),
+          instruction(
+              'Müzik başlayınca kilidi açmadan Eyvallah düğmesine dokunun.',
+              step: 3),
+        ]),
+        if (!ios)
+          instruction(
+              'Yanlışlıkla ana ekrana dönerseniz uygulamayı tekrar açın. Eyvallah düğmesi yeniden görünür.'),
+      ];
+    }
     if (missing != null) return permissionCard(missing!);
     return [
       panel(Icons.fact_check_outlined, 'Alarmı test et',
@@ -809,7 +856,7 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
                 : 'Alarm gelişi-güzel bir parçayla başlar.'),
             if (!ios)
               instruction(
-                  'İnternet yoksa veya müzik kesilirse seçtiğiniz yedek parça hizmet verir.'),
+                  'Müzik alarmdan 3 dakika önce hazırlanır. Hazır olmazsa seçtiğiniz yedek parça hizmet verir.'),
             if (title != null) note(title!),
             button(title == null ? 'Parça seç' : 'Parçayı değiştir',
                 () => pick(context),
@@ -906,7 +953,14 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
         child: AbsorbPointer(
             absorbing: busy,
             child: SingleChildScrollView(
-                key: ValueKey((page, ring, checking, missing, confirmed)),
+                key: ValueKey((
+                  page,
+                  ring,
+                  checking,
+                  missing,
+                  confirmed,
+                  page == _Page.tests && testSeconds > 0
+                )),
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                 child: Center(
                     child: ConstrainedBox(
