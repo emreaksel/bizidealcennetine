@@ -260,18 +260,40 @@ void main() {
     'Pazartesi, Cuma': [5, 1],
   }.entries) {
     testWidgets('Saatin altında tekrar seçimi: ${entry.key}', (tester) async {
+      final daily = entry.value.length == DateTime.daysPerWeek;
+      final next = DateTime.now().add(const Duration(days: 1));
       state.addAll({
         'title': 'Yedek',
         'ready': true,
         'active': true,
         'verified': true,
-        'days': entry.value
+        'days': entry.value,
+        'nextAt': next.millisecondsSinceEpoch,
       });
       await open(tester);
+      expect(find.text(entry.key), findsOneWidget);
+      if (daily) {
+        expect(find.textContaining('${next.day} '), findsNothing);
+      } else {
+        expect(find.textContaining('Sonraki alarm · ${next.day} '),
+            findsOneWidget);
+      }
+      expect(find.text('Yedek parça'), findsOneWidget);
       await tap(tester, 'Alarmı düzenle');
       await tap(tester, 'Devam et');
       expect(tester.getTopLeft(find.text(entry.key)).dy,
           greaterThan(tester.getBottomLeft(find.text('07:15')).dy));
+      expect(find.textContaining('İlk alarm · '),
+          daily ? findsNothing : findsOneWidget);
+      if (daily) {
+        for (var i = 0; i < 3; i++) {
+          await tap(tester, 'Devam et');
+        }
+        expect(find.text('Alarmı kontrol edin'), findsOneWidget);
+        expect(find.text('Her gün'), findsOneWidget);
+        expect(find.text('Bugün'), findsNothing);
+        expect(find.text('Yarın'), findsNothing);
+      }
     });
   }
   for (final ios in [false, true]) {
@@ -297,6 +319,7 @@ void main() {
       await tap(tester, 'Devam et');
       if (!ios) await tap(tester, 'Devam et');
       expect(find.text('Alarmı kontrol edin'), findsOneWidget);
+      expect(find.text('Önizleme 10 saniye sürer.'), findsOneWidget);
       await tap(tester, 'Önizleme');
       expect(calls.single.method, 'preview');
       expect(calls.single.arguments['volume'], 85);

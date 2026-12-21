@@ -554,6 +554,7 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
     final value =
         draft ? time : TimeOfDay(hour: s['hour'], minute: s['minute']);
     final savedDays = draft ? days : Set<int>.from(s['days']);
+    final daily = savedDays.length == DateTime.daysPerWeek;
     final at = s['nextAt'] as int?;
     final next = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
     final active = s['active'] == true;
@@ -566,26 +567,33 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
                 : 'Alarmınız kapalı',
         [
           hourText(value),
-          if (draft)
+          if (draft && !daily)
             Text(nextDate(),
                 textAlign: TextAlign.center,
                 style:
                     const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          if (!draft && active && next != null && next.isAfter(DateTime.now()))
-            Text(
-                '${next.day} ${months[next.month - 1]} ${labels[next.weekday - 1]}',
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-          note(repeatLabel(savedDays)),
-          const Divider(height: 28),
-          Text(ios ? 'Alarm müziği' : 'Yedek parça',
-              style:
-                  const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          note(draft ? title ?? 'Seçilmedi' : s['title']),
-          if (!ios) note('Alarm sesi %${draft ? volume.round() : s['volume']}'),
+          Center(child: note(repeatLabel(savedDays))),
+          if (!draft &&
+              !daily &&
+              active &&
+              next != null &&
+              next.isAfter(DateTime.now()))
+            Center(
+              child: note(
+                  'Sonraki alarm · ${next.day} ${months[next.month - 1]} ${labels[next.weekday - 1]}'),
+            ),
+          if (!ios)
+            Center(
+              child: note('Alarm sesi %${draft ? volume.round() : s['volume']}'),
+            ),
         ]);
   }
+
+  Widget musicSummary(String track, {bool preview = false}) => panel(
+        Icons.library_music_outlined,
+        ios ? 'Alarm müziği' : 'Yedek parça',
+        [note(track), if (preview) ...previewControls(review: true)],
+      );
 
   List<Widget> permissionCard(String need) {
     final explanation = switch (need) {
@@ -713,9 +721,11 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
       ];
     }
     return [
-      if (hasAlarm)
-        summary(draft: false)
-      else
+      if (hasAlarm) ...[
+        summary(draft: false),
+        const SizedBox(height: 12),
+        musicSummary(s['title']),
+      ] else
         panel(Icons.alarm_add, 'Henüz alarm yok',
             [note('Uyanmak istediğiniz saati seçin.')]),
       if (missing != null) note('Alarm için telefon ayarlarını kontrol edin.'),
@@ -838,10 +848,12 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
                 textAlign: TextAlign.center,
                 style:
                     const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Text('İlk alarm · ${nextDate()}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16)),
+            if (days.length != DateTime.daysPerWeek) ...[
+              const SizedBox(height: 8),
+              Text('İlk alarm · ${nextDate()}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 16)),
+            ],
             button('Saati değiştir', () => changeTime(context),
                 secondary: true),
           ]),
@@ -894,7 +906,8 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
       case _Page.review:
         return [
           summary(draft: true),
-          ...previewControls(review: true),
+          const SizedBox(height: 12),
+          musicSummary(title ?? 'Seçilmedi', preview: true),
           if (missing != null || !confirmed)
             button('Telefonu kontrol et', () => startSetup(_Page.review))
           else
@@ -929,9 +942,7 @@ class _WakeScreenState extends State<WakeScreen> with WidgetsBindingObserver {
         else if (playing && !review)
           note('Dinlerken sesi azaltıp artırabilirsiniz.')
         else
-          note(ios
-              ? 'Seçtiğiniz parça 10 saniye çalar.'
-              : 'Yedek parçanız 10 saniye çalar.'),
+          note('Önizleme 10 saniye sürer.'),
       ];
 
   Widget content(BuildContext context) {
